@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 
 const submissionSchema = new Schema({
+  contestId: { type: Schema.Types.ObjectId, ref: 'Contest', default: null },
   userId: {
     type: Schema.Types.ObjectId,
     ref: 'user',
@@ -52,6 +53,7 @@ const submissionSchema = new Schema({
 
 
 submissionSchema.index({userId:1 , problemId:1});
+submissionSchema.index({ contestId: 1, userId: 1, createdAt: 1 });
 
 
 const Submission = mongoose.model('submission',submissionSchema);

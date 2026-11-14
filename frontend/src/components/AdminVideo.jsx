@@ -7,6 +7,14 @@ const AdminVideo = () => {
   const [problems, setProblems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [protecting, setProtecting] = useState('');
+  const [notice, setNotice] = useState('');
+  const protectVideo = async id => {
+    setProtecting(id); setError(null); setNotice('');
+    try { const { data } = await axiosClient.post(`/video/protect/${id}`); setNotice(data.message); setProblems(previous => previous.map(problem => problem._id === id ? { ...problem, videoProtected: true } : problem)); }
+    catch (e) { setError(apiErrorMessage(e, 'Unable to protect the video. Please retry.')); }
+    finally { setProtecting(''); }
+  };
 
 
   useEffect(() => {
@@ -55,6 +63,8 @@ const AdminVideo = () => {
       </div>
 
       {error && <div role="alert" className="alert alert-error mb-4">{error}</div>}
+      {notice && <div role="status" className="alert alert-success mb-4">{notice}</div>}
+      <p className="mb-4 text-sm opacity-75">New uploads use private delivery. Protect older videos to invalidate their public links; CDN invalidation can take a few minutes.</p>
       {!problems.length && <p>No problems found. Create a problem before uploading a video.</p>}
       <div className="overflow-x-auto">
         <table className="table table-zebra w-full">
@@ -64,7 +74,7 @@ const AdminVideo = () => {
               <th className="w-4/12">Title</th>
               <th className="w-2/12">Difficulty</th>
               <th className="w-3/12">Tags</th>
-              <th>Upload</th><th>Delete video</th>
+              <th>Upload</th><th>Video access</th><th>Delete video</th>
             </tr>
           </thead>
           <tbody>
@@ -98,6 +108,7 @@ const AdminVideo = () => {
                     </NavLink>
                   </div>
                 </td>
+                <td>{problem.hasVideo ? problem.videoProtected ? <span className="badge badge-success">Private delivery</span> : <button className="btn btn-sm btn-warning" disabled={!!protecting} onClick={() => protectVideo(problem._id)}>{protecting === problem._id ? 'Protecting…' : 'Protect video'}</button> : '—'}</td>
                 <td>
                   <div className="flex space-x-2">
                     <button

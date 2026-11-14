@@ -31,7 +31,8 @@
     "remark-gfm": "^4.0.1",
     "socket.io-client": "^4.7.5",
     "tailwindcss": "^4.1.7",
-    "zod": "^3.25.7"
+    "zod": "^3.25.7",
+    "monaco-editor": "0.52.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

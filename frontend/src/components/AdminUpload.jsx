@@ -16,7 +16,7 @@ const readPendingUpload = problemId => {
 };
 const rememberPendingUpload = (problemId, asset) => {
   try {
-    if (asset) sessionStorage.setItem(pendingKey(problemId), JSON.stringify({ public_id: asset.public_id }));
+    if (asset) sessionStorage.setItem(pendingKey(problemId), JSON.stringify({ public_id: asset.public_id, type: asset.type || 'upload' }));
     else sessionStorage.removeItem(pendingKey(problemId));
   } catch {
     // Saving remains possible in this page when browser storage is unavailable.
@@ -60,11 +60,12 @@ function AdminUpload(){
           if (!asset) {
             const { data: credentials } = await axiosClient.get(`/video/create/${problemId}`);
             asset = await uploadVideo(data.videoFile[0], credentials, setUploadProgress);
+            asset.type = credentials.type || 'upload';
             rememberPendingUpload(problemId, asset);
             setPendingUpload(asset);
           }
           const { data: metadata } = await axiosClient.post('/video/save', {
-            problemId, cloudinaryPublicId: asset.public_id
+            problemId, cloudinaryPublicId: asset.public_id, deliveryType: asset.type || 'upload'
           });
           setUploadedVideo(metadata.videoSolution);
           rememberPendingUpload(problemId, null);

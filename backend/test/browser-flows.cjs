@@ -39,7 +39,7 @@ async function main() {
         for (const [name, value] of Object.entries({ title: 'Browser Echo', description: 'Echo the input.',
             'visibleTestCases.0.input': 'visible', 'visibleTestCases.0.output': 'visible',
             'visibleTestCases.0.explanation': 'Echo the visible input.', 'hiddenTestCases.0.input': 'hidden', 'hiddenTestCases.0.output': 'hidden' })) {
-            await page.locator(`[name="${name}"]`).fill(value);
+            await page.locator(`form [name="${name}"]`).fill(value);
         }
         for (let index = 0; index < 3; index++) {
             await page.locator(`[name="startCode.${index}.initialCode"]`).fill('// Starter');
@@ -110,7 +110,7 @@ async function main() {
         assert.equal(await page.getByRole('button', { name: 'Delete Video', exact: true }).isEnabled(), true);
         await page.goto(origin + `/problem/${problem._id}`);
         await page.getByRole('button', { name: 'Editorial', exact: true }).click();
-        assert.equal(await page.locator('video').getAttribute('src'), 'https://example.test/editorial.webm');
+        assert.equal(await page.locator('video').getAttribute('src'), `/api/video/stream/${problem._id}`);
         console.log('PASS: editorial receives saved video URL');
         await page.goto(origin + '/admin/video');
         page.on('dialog', dialog => dialog.accept());

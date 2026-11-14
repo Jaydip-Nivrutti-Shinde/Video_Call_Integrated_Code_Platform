@@ -26,7 +26,7 @@ const register = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
         req.body.role = 'user';
         const user = await User.create({
-            ...req.body,
+            firstName, email, role: 'user',
             password: hashedPassword
         });
 
@@ -38,6 +38,9 @@ const register = async (req, res) => {
 
         res.cookie('token', token, {
             maxAge: 60 * 60 * 1000,
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'strict'
         });
 
         return res.status(201).json({
@@ -204,7 +207,7 @@ const adminRegister =async (req, res)=>{
 const deleteProfile = async(req,res)=>{
   
     try{
-       const userId = req.result._id;
+       const userId = req.user._id;
       
     // userSchema delete
     await User.findByIdAndDelete(userId);

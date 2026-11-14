@@ -11,6 +11,7 @@ export async function uploadVideo(file, credentials, onProgress) {
       const formData = new FormData();
       formData.append('file', file.slice(start, end), file.name);
       for (const key of ['signature', 'timestamp', 'public_id', 'api_key']) formData.append(key, credentials[key]);
+      if (credentials.type) formData.append('type', credentials.type);
       try {
         const response = await axios.post(credentials.upload_url, formData, {
           timeout: 120000,

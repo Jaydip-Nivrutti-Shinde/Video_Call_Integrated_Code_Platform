@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const {Schema} = mongoose;
 
 const videoSchema = new Schema({
+    deliveryType: { type: String, enum: ['upload', 'authenticated'], default: 'upload' },
+    format: { type: String, default: 'mp4' },
     problemId: {
         type: Schema.Types.ObjectId,
         ref: 'problem',

@@ -9,7 +9,7 @@ import LoginIcon from "@mui/icons-material/Login";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import styles from "../../styles/videoCallButton.module.css";
 
-const genCode = () => Math.random().toString(36).substring(2, 8);
+const genCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('');
 
 const inputSx = {
     marginTop: "12px",

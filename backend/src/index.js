@@ -14,6 +14,8 @@ const { connectVideoCallSocket } = require('./controllers/videoCallSocket.js');
 
 const app = express();
 const server = http.createServer(app);
+app.disable('x-powered-by');
+app.use((req, res, next) => { res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }); next(); });
 
 app.use(cors({
     origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'],
@@ -28,6 +30,12 @@ app.use('/problem', problemRouter);
 app.use('/submission', submitRouter);
 app.use('/ai', aiRouter);
 app.use('/video', videoRouter);
+app.use('/profiles', require('./routes/profiles'));
+app.use('/contests', require('./routes/contests'));
+app.use('/account', require('./routes/account'));
+app.use('/notifications', require('./routes/notifications'));
+app.use('/subscriptions', require('./routes/subscriptions'));
+app.use('/games', require('./routes/games'));
 
 // health check
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
@@ -35,6 +43,7 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 const InitalizeConnection = async () => {
     try {
         await Promise.all([main(), redisClient.connect()]);
+        await require('./utils/repairUserIndex')();
         console.log("DB Connected");
 
         // attach video-call socket AFTER DB is up

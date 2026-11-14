@@ -62,6 +62,8 @@ const authSlice = createSlice({
     error: null
   },
   reducers: {
+    setExamSession: (state, action) => { state.exam = action.payload; },
+    updateAuthProfile: (state, action) => { if (state.user) state.user = { ...state.user, firstName: action.payload.firstName, lastName: action.payload.lastName }; },
   },
   extraReducers: (builder) => {
     builder
@@ -137,3 +139,4 @@ const authSlice = createSlice({
 });
 
 export default authSlice.reducer;
+export const { updateAuthProfile, setExamSession } = authSlice.actions;

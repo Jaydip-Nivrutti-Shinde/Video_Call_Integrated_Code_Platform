@@ -47,6 +47,7 @@ async function startFixture() {
     let batchCalls = 0;
     axios.request = async options => {
         if (!options.url.startsWith('https://judge0-ce.p.rapidapi.com/')) return originalRequest(options);
+        if (state.judgeDown) throw new Error('Judge service unavailable');
         if (options.method === 'POST') {
             batchCalls++;
             return { data: options.data.submissions.map((submission, index) => {

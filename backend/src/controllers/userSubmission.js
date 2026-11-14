@@ -1,118 +1,68 @@
-const Problem = require("../models/problem");
-const Submission = require("../models/submissions");
-const User = require("../models/user");
-const {getLanguageById,submitBatch,submitToken} = require("../utils/problemUtility");
+const Problem = require('../models/problem');
+const Submission = require('../models/submissions');
+const User = require('../models/user');
+const { getLanguageById, submitBatch, submitToken } = require('../utils/problemUtility');
+const { id, fail } = require('../utils/http');
+const { validateParticipation } = require('../utils/contestScoring');
+const { activeContest } = require('../utils/accessPolicy');
 
-const submitCode = async (req,res)=>{
-   
-    // 
-    try{
-      
-       const userId = req.user._id;
-       const problemId = req.params.id;
-
-       let {code,language} = req.body;
-
-      if(!userId||!code||!problemId||!language)
-        return res.status(400).send("Some field missing");
-      
-
-      if(language==='cpp')
-        language='c++'
-      
-      console.log(language);
-      
-    //    Fetch the problem from database
-       const problem =  await Problem.findById(problemId);
-    //    testcases(Hidden)
-    
-    //   Kya apne submission store kar du pehle....
-    const submittedResult = await Submission.create({
-          userId,
-          problemId,
-          code,
-          language,
-          status:'pending',
-          testCasesTotal:problem.hiddenTestCases.length
-     })
-
-    //    Judge0 code ko submit karna hai
-    
-    const languageId = getLanguageById(language);
-   
-    const submissions = problem.hiddenTestCases.map((testcase)=>({
-        source_code:code,
-        language_id: languageId,
-        stdin: testcase.input,
-        expected_output: testcase.output
-    }));
-
-    
-    const submitResult = await submitBatch(submissions);
-    
-    const resultToken = submitResult.map((value)=> value.token);
-
-    const testResult = await submitToken(resultToken);
-    
-
-    // submittedResult ko update karo
-    let testCasesPassed = 0;
-    let runtime = 0;
-    let memory = 0;
-    let status = 'accepted';
-    let errorMessage = null;
-
-
-    for(const test of testResult){
-        if(test.status_id==3){
-           testCasesPassed++;
-           runtime = runtime+parseFloat(test.time)
-           memory = Math.max(memory,test.memory);
-        }else{
-          if(test.status_id==4){
-            status = 'error'
-            errorMessage = test.stderr
-          }
-          else{
-            status = 'wrong'
-            errorMessage = test.stderr
-          }
+const submitCode = async (req, res) => {
+    let submittedResult;
+    try {
+        const userId = req.user._id;
+        const problemId = id(req.params.id);
+        let { code, language, contestId = null } = req.body || {};
+        language = typeof language === 'string' ? language.toLowerCase() : '';
+        if (language === 'cpp') language = 'c++';
+        if (typeof code !== 'string' || !code.trim() || code.length > 100000) fail(400, 'Enter code up to 100,000 characters');
+        const languageId = getLanguageById(language);
+        if (!languageId) fail(400, 'Unsupported language');
+        let contest;
+        const live = await activeContest(req.user);
+        if (live && String(contestId) !== String(live._id)) fail(409, 'Use the contest workspace to submit while your contest is live.');
+        if (contestId) {
+            if (req.user.role === 'admin') fail(403, 'Administrators cannot compete');
+            contest = await validateParticipation(contestId, userId, problemId);
         }
+        const problem = await Problem.findById(problemId);
+        if (!problem) fail(404, 'Problem not found');
+        if (!problem.hiddenTestCases.length) fail(400, 'This problem has no judging tests');
+        if (!process.env.JUDGE0_KEY) fail(503, 'Code judging is not configured');
+        const submittedAt = new Date();
+        if (contest && submittedAt >= contest.endsAt) fail(409, 'The contest has ended');
+        // Record receipt time before judging: a verdict may arrive after the contest closes.
+        submittedResult = await Submission.create({ userId, problemId, contestId, code, language,
+            createdAt: submittedAt, status: 'pending', testCasesTotal: problem.hiddenTestCases.length });
+        const batch = await submitBatch(problem.hiddenTestCases.map(test => ({
+            source_code: code, language_id: languageId, stdin: test.input, expected_output: test.output
+        })));
+        const results = await submitToken(batch.map(result => result.token));
+        let passed = 0, runtime = 0, memory = 0, status = 'accepted', errorMessage = '';
+        for (const test of results) {
+            runtime += (parseFloat(test.time) || 0) * 1000;
+            memory = Math.max(memory, test.memory || 0);
+            if (test.status_id === 3) { passed++; continue; }
+            if ([13, 14].includes(test.status_id)) {
+                status = 'error'; errorMessage = 'Judge service unavailable. Please retry.';
+                break;
+            }
+            status = test.status_id === 4 ? 'wrong' : 'error';
+            errorMessage = test.stderr || test.compile_output || test.message || (status === 'wrong' ? 'Wrong answer' : 'Execution error');
+        }
+        Object.assign(submittedResult, { status, testCasesPassed: passed, runtime, memory, errorMessage });
+        await submittedResult.save();
+        if (status === 'accepted') await User.updateOne({ _id: userId }, { $addToSet: { problemSolved: problemId } });
+        return res.status(201).json({ accepted: status === 'accepted', status,
+            totalTestCases: submittedResult.testCasesTotal, passedTestCases: passed, runtime, memory,
+            error: status === 'accepted' ? null : errorMessage });
+    } catch (error) {
+        if (submittedResult) {
+            await Submission.updateOne({ _id: submittedResult._id, status: 'pending' },
+                { $set: { status: 'error', errorMessage: 'Judge service unavailable. Please retry.' } });
+        }
+        return res.status(error.status || 502).json({ message: error.status ? error.message : 'Code judging failed. Please try again.' });
     }
-
-
-    // Store the result in Database in Submission
-    submittedResult.status   = status;
-    submittedResult.testCasesPassed = testCasesPassed;
-    submittedResult.errorMessage = errorMessage;
-    submittedResult.runtime = runtime;
-    submittedResult.memory = memory;
-
-    await submittedResult.save();
-    
-    // ProblemId ko insert karenge userSchema ke problemSolved mein if it is not persent there.
-    
-    // req.result == user Information
-
-    if(!req.user.problemSolved.includes(problemId)){
-    req.user.problemSolved.push(problemId);
-    await req.user.save();
-}
-    const accepted = (status == 'accepted')
-    res.status(201).json({
-      accepted,
-      totalTestCases: submittedResult.testCasesTotal,
-      passedTestCases: testCasesPassed,
-      runtime,
-      memory
-    });
-       
-    }
-    catch(err){
-      res.status(500).send("Internal Server Error "+ err);
-    }
-}
-
+};
 
 const runCode = async (req, res) => {
 
@@ -120,6 +70,9 @@ const runCode = async (req, res) => {
 
         const userId = req.user._id;
         const problemId = req.params.id;
+        const live = await activeContest(req.user);
+        if (live && String(req.body.contestId) !== String(live._id)) fail(409, 'Use the contest workspace while your contest is live.');
+        if (req.body.contestId) await validateParticipation(req.body.contestId, userId, problemId);
 
         let { code, language } = req.body;
 
@@ -215,9 +168,7 @@ const runCode = async (req, res) => {
 
         console.error("Run Code Error:", err);
 
-        return res.status(500).send(
-            "Internal Server Error " + err.message
-        );
+        return res.status(err.status || 502).json({ message: err.status ? err.message : 'Code execution is temporarily unavailable.' });
     }
 };  
 

@@ -8,8 +8,10 @@
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
     "test:unit": "node --test --experimental-test-isolation=none test/video-metadata.test.js",
-    "test:integration": "node --test --experimental-test-isolation=none test/problem-flows.test.js",
-    "test:browser": "node test/browser-flows.cjs"
+    "test:integration": "node --test test/problem-flows.test.js test/community-contests.test.js test/privacy-access-games.test.js test/call-access.test.js",
+    "test:browser": "node test/browser-flows.cjs",
+    "test:community-browser": "node test/community-browser.cjs",
+    "test:privacy-games-browser": "node test/privacy-games-browser.cjs"
   },
   "keywords": [],
   "author": "",

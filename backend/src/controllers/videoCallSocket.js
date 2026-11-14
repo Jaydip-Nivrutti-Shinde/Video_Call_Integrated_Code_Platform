@@ -1,4 +1,6 @@
 import { Server } from "socket.io";
+import authenticateToken from '../utils/authenticateToken.js';
+import access from '../utils/accessPolicy.js';
 
 let connections = {};   // { roomId: [socketId, ...] }
 let messages = {};      // { roomId: [ {...} ] }
@@ -16,6 +18,14 @@ export const connectVideoCallSocket = (server) => {
         maxHttpBufferSize: MAX_BUFFER,
         path: "/video-call-socket",
     });
+    const authenticate = async socket => {
+        const cookie = socket.handshake.headers.cookie || '';
+        const entry = cookie.split(';').map(value => value.trim()).find(value => value.startsWith('token='));
+        const user = await authenticateToken(entry ? decodeURIComponent(entry.slice(6)) : '');
+        await access.noExam(user);
+        socket.data.user = user;
+    };
+    io.use(async (socket, next) => { try { await authenticate(socket); next(); } catch { next(new Error('Sign in to join calls. Calls are unavailable during a live contest.')); } });
 
     const findRoom = (socketId) => {
         for (const [roomId, sockets] of Object.entries(connections)) {
@@ -25,6 +35,7 @@ export const connectVideoCallSocket = (server) => {
     };
 
     io.on("connection", (socket) => {
+        socket.use(async (_packet, next) => { try { await authenticate(socket); next(); } catch { socket.emit('access-denied', 'Calls are disabled for this session.'); socket.disconnect(true); } });
         console.log("[VideoCall] Socket connected:", socket.id);
 
         // ---- REGISTER NAME ----
@@ -32,7 +43,7 @@ export const connectVideoCallSocket = (server) => {
             const room = findRoom(socket.id);
             if (!room) return;
             if (!names[room]) names[room] = {};
-            names[room][socket.id] = name || "Guest";
+            names[room][socket.id] = socket.data.user.firstName;
 
             connections[room].forEach((sid) => {
                 io.to(sid).emit("participant-name", socket.id, names[room][socket.id]);
@@ -40,7 +51,7 @@ export const connectVideoCallSocket = (server) => {
         });
 
         socket.on("join-call", (path) => {
-            if (!path) return;
+            if (typeof path !== 'string' || !/^[A-Za-z0-9_-]{3,100}$/.test(path) || findRoom(socket.id)) return;
             if (connections[path] === undefined) connections[path] = [];
             if (!connections[path].includes(socket.id)) connections[path].push(socket.id);
 
@@ -94,6 +105,8 @@ export const connectVideoCallSocket = (server) => {
         });
 
         socket.on("signal", (toId, message) => {
+            const room = findRoom(socket.id);
+            if (!room || !connections[room].includes(toId)) return;
             io.to(toId).emit("signal", socket.id, message);
         });
 
@@ -104,7 +117,7 @@ export const connectVideoCallSocket = (server) => {
 
             const msg = {
                 type: "text",
-                sender: sender || "Guest",
+                sender: socket.data.user.firstName,
                 data,
                 "socket-id-sender": socket.id,
             };
@@ -123,7 +136,7 @@ export const connectVideoCallSocket = (server) => {
             const recipients = Array.isArray(payload.recipients) ? payload.recipients : [];
             const msg = {
                 type: "file",
-                sender: sender || "Guest",
+                sender: socket.data.user.firstName,
                 fileName: payload.fileName,
                 fileType: payload.fileType,
                 fileSize: payload.fileSize,

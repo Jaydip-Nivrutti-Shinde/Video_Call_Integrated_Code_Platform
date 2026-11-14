@@ -54,6 +54,17 @@ test('missing duration is retryable and does not discard or save the uploaded vi
     assert.equal(res.statusCode, 201);
     assert.equal(saved[0].duration, 32);
 });
+test('authenticated uploads retain their delivery type for private playback and retries', async t => {
+    const { req, res, saved } = setup(t, { type: 'authenticated', format: 'webm' });
+    req.body.deliveryType = 'authenticated';
+    await saveVideoMetadata(req, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(cloudinary.api.resource.mock.calls[0].arguments[1].type, 'authenticated');
+    assert.equal(saved[0].deliveryType, 'authenticated');
+    assert.equal(saved[0].format, 'webm');
+    assert.match(res.body.videoSolution.secureUrl, /\/authenticated\//);
+    assert.equal(saved[0].thumbnailUrl, undefined);
+});
 
 for (const [name, overrides] of [
     ['non-video asset', { resource_type: 'image' }],

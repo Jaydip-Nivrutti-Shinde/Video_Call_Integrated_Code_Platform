@@ -254,7 +254,18 @@ export default function MeetingRoom({ roomCode: roomCodeProp, onEndCall }) {
             connectToSocket();
         };
         init();
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            cancelRecordingRef.current = true;
+            clearInterval(recordTimerRef.current);
+            try { if (mediaRecorderRef.current?.state !== 'inactive') mediaRecorderRef.current?.stop(); } catch {}
+            localStreamRef.current?.getTracks().forEach(track => track.stop());
+            screenStreamRef.current?.getTracks().forEach(track => track.stop());
+            try { mediaRecorderRef.current?.stream?.getTracks().forEach(track => track.stop()); } catch {}
+            Object.values(connections).forEach(connection => connection.close());
+            connections = {};
+            socketRef.current?.disconnect();
+        };
         // eslint-disable-next-line
     }, []);
 
@@ -262,8 +273,11 @@ export default function MeetingRoom({ roomCode: roomCodeProp, onEndCall }) {
         socketRef.current = io.connect(server_url, {
             secure: false,
             path: SOCKET_PATH,
+            withCredentials: true,
             transports: ["websocket", "polling"],
         });
+        socketRef.current.on('connect_error', () => setSnack({ open: true, msg: 'Sign in to join a call. Calls are disabled during live contests.', type: 'error' }));
+        socketRef.current.on('access-denied', () => { endCall(); });
 
         socketRef.current.on("signal", async (fromId, msg) => {
             const signal = JSON.parse(msg);

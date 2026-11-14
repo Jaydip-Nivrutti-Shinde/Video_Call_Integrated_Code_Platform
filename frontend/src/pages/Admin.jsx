@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { Plus, Edit, Trash2, Home, RefreshCw, Zap,Video } from 'lucide-react';
+import { Plus, Edit, Trash2, Home, RefreshCw, Zap,Video, Trophy, Shield } from 'lucide-react';
+import AppNav from '../components/AppNav';
 import { NavLink } from 'react-router';
 
 function Admin() {
   const [selectedOption, setSelectedOption] = useState(null);
 
   const adminOptions = [
+    { id: 'subscriptions', title: 'Manage Subscriptions', description: 'Grant, extend and revoke access to Pro learning resources', icon: Shield, color: 'btn-primary', bgColor: 'bg-primary/10', route: '/admin/subscriptions' },
+    { id: 'contests', title: 'Manage Contests', description: 'Schedule contests, follow participation, and publish final results', icon: Trophy, color: 'btn-primary', bgColor: 'bg-primary/10', route: '/contests' },
     {
       id: 'create',
       title: 'Create Problem',
@@ -45,7 +48,8 @@ function Admin() {
   ];
 
   return (
-    <div className="min-h-screen bg-base-200">
+    <div className="arena-app">
+      <AppNav />
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="text-center mb-12">
